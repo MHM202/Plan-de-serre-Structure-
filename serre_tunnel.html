@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Serre tunnel 40 x 20 m - Plan 3D technique coté (version finale)</title>
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#eef1f0; font-family: Arial, Helvetica, sans-serif; }
+  #container { width:100vw; height:100vh; display:block; }
+  #panel {
+    position:absolute; top:14px; left:14px; background:rgba(255,255,255,0.92);
+    padding:10px 14px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,0.15);
+    max-width:300px; font-size:11.5px; color:#222; line-height:1.3;
+  }
+  #panel h1 { font-size:14px; margin:0 0 6px; color:#0b3d2e; }
+  #panel .row { display:flex; justify-content:space-between; border-top:1px solid #ddd; padding:2px 0; }
+  #panel .row span:first-child { color:#555; }
+  #panel .row span:last-child { font-weight:bold; color:#0b3d2e; }
+  #hint {
+    position:absolute; bottom:14px; left:14px; background:rgba(255,255,255,0.85);
+    padding:8px 12px; border-radius:6px; font-size:12px; color:#333;
+  }
+  #legend {
+    position:absolute; top:14px; right:14px; background:rgba(255,255,255,0.92);
+    padding:8px 12px; border-radius:8px; font-size:11px; color:#333; box-shadow:0 2px 10px rgba(0,0,0,0.15);
+  }
+  #legend div { display:flex; align-items:center; gap:5px; margin:2px 0; }
+  #legend .sw { width:12px; height:3px; display:inline-block; }
+  #toggles {
+    position:absolute; bottom:14px; right:14px; display:flex; gap:8px; z-index:10;
+  }
+  #toggles button {
+    background:rgba(255,255,255,0.92); border:1px solid #ccc; border-radius:6px;
+    padding:7px 12px; font-size:12px; color:#0b3d2e; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.15);
+  }
+  #toggles button.off { color:#999; background:rgba(255,255,255,0.6); }
+  #toggles button:hover { background:#fff; }
+</style>
+</head>
+<body>
+<div id="container"></div>
+
+<div id="panel">
+  <h1>Serre tunnel bi-chapelle - 40 x 20 m</h1>
+  <div class="row"><span>Longueur</span><span>40 m</span></div>
+  <div class="row"><span>Largeur totale</span><span>20 m (2 travées x 10 m)</span></div>
+  <div class="row"><span>Hauteur gouttière</span><span>2 m</span></div>
+  <div class="row"><span>Hauteur faîtage</span><span>3 m</span></div>
+  <div class="row"><span>Entraxe arceaux</span><span>2 m (21 arceaux/travée)</span></div>
+  <div class="row"><span>Ancrage poteaux</span><span>30 cm enfouis (béton)</span></div>
+  <div class="row"><span>Portes</span><span>2 x (4 x 2 m), remontées dans la courbe</span></div>
+  <div class="row"><span>Matériau</span><span>Acier galvanisé à chaud</span></div>
+</div>
+
+<div id="legend">
+  <div><span class="sw" style="background:#3d6fb0"></span>Arceaux</div>
+  <div><span class="sw" style="background:#8a8f98"></span>Poteaux / sablières</div>
+  <div><span class="sw" style="background:#c85a30"></span>Gouttières</div>
+  <div><span class="sw" style="background:#d94f3a"></span>Portes</div>
+  <div><span class="sw" style="background:#d94f3a;border-top:2px dashed #d94f3a;height:0"></span>Montant dans la courbe (au-dessus gouttière)</div>
+  <div><span class="sw" style="background:#f2d200"></span>Fenêtres ouvrantes (façades av./arr.)</div>
+  <div><span class="sw" style="background:#555555"></span>Barre transversale gouttière (largeur)</div>
+</div>
+
+<div id="hint">Clic gauche : orbiter — molette : zoom — clic droit : déplacer</div>
+
+<div id="toggles">
+  <button id="btnPanel" onclick="togglePanel()">Masquer infos</button>
+  <button id="btnLegend" onclick="toggleLegend()">Masquer légende</button>
+</div>
+
+<script>
+function togglePanel(){
+  const p = document.getElementById('panel');
+  const b = document.getElementById('btnPanel');
+  const hidden = p.style.display === 'none';
+  p.style.display = hidden ? 'block' : 'none';
+  b.textContent = hidden ? 'Masquer infos' : 'Afficher infos';
+  b.classList.toggle('off', !hidden);
+}
+function toggleLegend(){
+  const l = document.getElementById('legend');
+  const b = document.getElementById('btnLegend');
+  const hidden = l.style.display === 'none';
+  l.style.display = hidden ? 'block' : 'none';
+  b.textContent = hidden ? 'Masquer légende' : 'Afficher légende';
+  b.classList.toggle('off', !hidden);
+}
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ---------- Dimensions (m) ----------
+const LENGTH = 40, WIDTH = 20, SPAN = 10, N_TRAVEES = WIDTH/SPAN;
+const GUTTER_H = 2.0, RIDGE_H = 3.0, ARCH_SPACING = 2;
+const VENT_W = 1.2, VENT_H = 1.0; // (reserve)
+const DOOR_WIDTH = 4, DOOR_HEIGHT = 2.0; // porte remontee dans la courbe de l'arceau (au-dessus de la gouttiere a 1 m)
+const BURIED = 0.3; // partie des poteaux enfouie dans le beton (sous le niveau du sol)
+
+const doorCenters = [SPAN*0.5, SPAN*1.5];
+const doorRanges = doorCenters.map(c => [c - DOOR_WIDTH/2, c + DOOR_WIDTH/2]);
+
+// ---------- Scene ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef1f0);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 500);
+camera.position.set(58, 42, 66);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+document.getElementById('container').appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(LENGTH/2, 1.2, WIDTH/2);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.update();
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.9);
+scene.add(ambient);
+const dir = new THREE.DirectionalLight(0xffffff, 0.4);
+dir.position.set(30, 40, 20);
+scene.add(dir);
+
+// ---------- Ground grid ----------
+const grid = new THREE.GridHelper(60, 60, 0xbfc4c0, 0xd9dcd9);
+grid.position.set(LENGTH/2, 0, WIDTH/2);
+scene.add(grid);
+
+// ---------- Helpers ----------
+function addLine(points, color, lw) {
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  const mat = new THREE.LineBasicMaterial({ color: color, linewidth: lw || 1 });
+  const line = new THREE.Line(geo, mat);
+  scene.add(line);
+  return line;
+}
+
+function makeLabel(text, scale) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const fontSize = 40;
+  ctx.font = 'bold ' + fontSize + 'px Arial';
+  const padding = 16;
+  const width = ctx.measureText(text).width + padding*2;
+  canvas.width = width;
+  canvas.height = fontSize + padding*2;
+  ctx.font = 'bold ' + fontSize + 'px Arial';
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.fillRect(0,0,canvas.width, canvas.height);
+  ctx.fillStyle = '#0b3d2e';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, padding, canvas.height/2);
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest:false });
+  const sprite = new THREE.Sprite(mat);
+  const s = (scale || 1);
+  sprite.scale.set(canvas.width/canvas.height * 1.05 * s, 1.05*s, 1);
+  return sprite;
+}
+
+function addDimLine(p1, p2, color) {
+  addLine([p1,p2], color, 1);
+  const tickLen = 0.3;
+  [p1,p2].forEach(p=>{
+    addLine([new THREE.Vector3(p.x-tickLen,p.y,p.z), new THREE.Vector3(p.x+tickLen,p.y,p.z)], color);
+    addLine([new THREE.Vector3(p.x,p.y,p.z-tickLen), new THREE.Vector3(p.x,p.y,p.z+tickLen)], color);
+    addLine([new THREE.Vector3(p.x,p.y-tickLen,p.z), new THREE.Vector3(p.x,p.y+tickLen,p.z)], color);
+  });
+}
+
+function archY(u) { return GUTTER_H + (RIDGE_H-GUTTER_H)*Math.sin(Math.PI*u); }
+
+// ---------- Arceaux ----------
+const archColor = 0x3d6fb0;
+const nArches = LENGTH/ARCH_SPACING + 1;
+for (let a=0; a<nArches; a++) {
+  const x = a*ARCH_SPACING;
+  for (let t=0; t<N_TRAVEES; t++) {
+    const zStart = t*SPAN;
+    const pts = [];
+    const segs = 20;
+    for (let i=0;i<=segs;i++){
+      const u = i/segs;
+      pts.push(new THREE.Vector3(x, archY(u), zStart + u*SPAN));
+    }
+    addLine(pts, archColor, 1);
+  }
+}
+
+// ---------- Poteaux (trame reguliere) ----------
+const postColor = 0x8a8f98;
+for (let a=0; a<nArches; a++) {
+  const x = a*ARCH_SPACING;
+  for (let g=0; g<=N_TRAVEES; g++) {
+    const z = g*SPAN;
+    addLine([new THREE.Vector3(x,-BURIED,z), new THREE.Vector3(x,GUTTER_H,z)], postColor);
+  }
+}
+
+// ---------- Poteaux renforces aux montants de porte (facade uniquement, remontes jusqu'a la hauteur de porte) ----------
+[0].forEach(x=>{
+  doorRanges.forEach(([z1,z2])=>{
+    addLine([new THREE.Vector3(x,-BURIED,z1), new THREE.Vector3(x,DOOR_HEIGHT,z1)], postColor, 2);
+    addLine([new THREE.Vector3(x,-BURIED,z2), new THREE.Vector3(x,DOOR_HEIGHT,z2)], postColor, 2);
+  });
+});
+
+// portion des montants situee au-dessus de la gouttiere (dans la courbe de l'arceau) : mise en evidence en pointille
+const aboveGutterColor = 0xd94f3a;
+[0].forEach(x=>{
+  doorRanges.forEach(([z1,z2])=>{
+    [z1,z2].forEach(z=>{
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,GUTTER_H,z), new THREE.Vector3(x,DOOR_HEIGHT,z)]);
+      const mat = new THREE.LineDashedMaterial({ color: aboveGutterColor, dashSize:0.15, gapSize:0.1 });
+      const line = new THREE.Line(geo, mat);
+      line.computeLineDistances();
+      scene.add(line);
+    });
+  });
+});
+
+// ---------- Gouttieres longitudinales ----------
+const gutterColor = 0xc85a30;
+for (let g=0; g<=N_TRAVEES; g++) {
+  const z = g*SPAN;
+  addLine([new THREE.Vector3(0,GUTTER_H,z), new THREE.Vector3(LENGTH,GUTTER_H,z)], gutterColor, 2);
+}
+
+// ---------- Faitieres ----------
+for (let t=0; t<N_TRAVEES; t++) {
+  const z = t*SPAN + SPAN/2;
+  addLine([new THREE.Vector3(0,RIDGE_H,z), new THREE.Vector3(LENGTH,RIDGE_H,z)], postColor);
+}
+
+// ---------- Barres transversales au niveau gouttiere (sur toute la largeur, a chaque arceau) ----------
+const gutterTieColor = 0x555555;
+for (let a=0; a<nArches; a++) {
+  const x = a*ARCH_SPACING;
+  addLine([new THREE.Vector3(x,GUTTER_H,0), new THREE.Vector3(x,GUTTER_H,WIDTH)], gutterTieColor, 2);
+}
+
+// ---------- Sablieres intermediaires ----------
+[0.3, 0.7].forEach(u=>{
+  for (let t=0; t<N_TRAVEES; t++) {
+    const zStart = t*SPAN;
+    const y = archY(u);
+    const z = zStart + u*SPAN;
+    addLine([new THREE.Vector3(0,y,z), new THREE.Vector3(LENGTH,y,z)], postColor);
+  }
+});
+
+
+// ---------- Portes (facade uniquement) ----------
+const doorColor = 0xd94f3a;
+doorRanges.forEach(([z1,z2], idx)=>{
+  const zc = doorCenters[idx];
+  addLine([
+    new THREE.Vector3(0.02,0,z1),
+    new THREE.Vector3(0.02,DOOR_HEIGHT,z1),
+    new THREE.Vector3(0.02,DOOR_HEIGHT,z2),
+    new THREE.Vector3(0.02,0,z2),
+    new THREE.Vector3(0.02,0,z1)
+  ], doorColor, 3);
+  addLine([new THREE.Vector3(0.02,0,zc), new THREE.Vector3(0.02,DOOR_HEIGHT,zc)], doorColor, 2);
+
+  const doorPanelGeo = new THREE.PlaneGeometry(DOOR_WIDTH, DOOR_HEIGHT);
+  const doorPanelMat = new THREE.MeshBasicMaterial({ color: doorColor, transparent:true, opacity:0.15, side: THREE.DoubleSide });
+  const doorPanel = new THREE.Mesh(doorPanelGeo, doorPanelMat);
+  doorPanel.position.set(0.02, DOOR_HEIGHT/2, zc);
+  doorPanel.rotation.y = Math.PI/2;
+  scene.add(doorPanel);
+});
+
+// ---------- Fenetres de ventilation OUVRANTES (integrees dans la courbe des pignons avant x=0 et arriere x=LENGTH) ----------
+const ventColorYellow = 0xf2d200;
+
+function addCurvedVentWindow(x, travee_t, u1, u2) {
+  const segs = 12;
+  const outerPts = [], innerPts = [];
+  const innerOffset = 0.18; // "epaisseur" du cadre ouvrant, vers l'interieur
+  for (let i=0;i<=segs;i++){
+    const u = u1 + (u2-u1)*(i/segs);
+    const y = archY(u);
+    const z = travee_t*SPAN + u*SPAN;
+    outerPts.push(new THREE.Vector3(x, y, z));
+    innerPts.push(new THREE.Vector3(x, y - innerOffset, z));
+  }
+  // contour (cadre) de la fenetre
+  addLine(outerPts, ventColorYellow, 2);
+  addLine(innerPts, ventColorYellow, 1);
+  // charniere en tete (bord fixe cote faitage) + petites attaches
+  for (let i=0;i<=segs;i+=2){
+    addLine([outerPts[i], innerPts[i]], ventColorYellow, 1);
+  }
+
+  // panneau vitre/ouvrant rempli en jaune (mesh triangule suivant la courbe)
+  const positions = [];
+  for (let i=0;i<segs;i++){
+    const a=outerPts[i], b=outerPts[i+1], c=innerPts[i], d=innerPts[i+1];
+    positions.push(a.x,a.y,a.z, b.x,b.y,b.z, c.x,c.y,c.z);
+    positions.push(b.x,b.y,b.z, d.x,d.y,d.z, c.x,c.y,c.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshBasicMaterial({ color: ventColorYellow, transparent:true, opacity:0.55, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+
+  // petite fleche/indicateur "ouvrant" au centre
+  const mid = Math.floor(segs/2);
+  const arrow = makeLabel('ouvrant', 0.5);
+  arrow.position.set(x + (x===0? -1.2 : 1.2), outerPts[mid].y+0.25, outerPts[mid].z);
+  scene.add(arrow);
+}
+
+// Sur la facade avant (x=0) : fenetres de part et d'autre de chaque porte, dans la courbe de l'arceau
+[0, LENGTH].forEach(x=>{
+  const hasDoors = (x===0);
+  for (let t=0; t<N_TRAVEES; t++) {
+    if (hasDoors) {
+      addCurvedVentWindow(x, t, 0.08, 0.32);
+      addCurvedVentWindow(x, t, 0.68, 0.92);
+    } else {
+      addCurvedVentWindow(x, t, 0.08, 0.45);
+      addCurvedVentWindow(x, t, 0.55, 0.92);
+    }
+  }
+});
+
+const lVentF = makeLabel('Fenêtres ouvrantes', 0.85); lVentF.position.set(0, RIDGE_H+0.7, -1); scene.add(lVentF);
+const lVentB = makeLabel('Fenêtres ouvrantes', 0.85); lVentB.position.set(LENGTH, RIDGE_H+0.7, WIDTH+1); scene.add(lVentB);
+
+// ---------- Dimension lines + labels ----------
+const dimColor = 0x333333;
+
+// Longueur 40 m
+addDimLine(new THREE.Vector3(0,0,-2.8), new THREE.Vector3(LENGTH,0,-2.8), dimColor);
+const lLen = makeLabel('40 m', 1.3); lLen.position.set(LENGTH/2, 0.9, -2.8); scene.add(lLen);
+
+// Largeur 20 m
+addDimLine(new THREE.Vector3(-2.8,0,0), new THREE.Vector3(-2.8,0,WIDTH), dimColor);
+const lWid = makeLabel('20 m', 1.3); lWid.position.set(-2.8, 0.9, WIDTH/2); scene.add(lWid);
+
+// Hauteur gouttiere 2,5 m
+addDimLine(new THREE.Vector3(-2.8,0,WIDTH+2), new THREE.Vector3(-2.8,GUTTER_H,WIDTH+2), dimColor);
+const lGut = makeLabel('2 m (gouttière)', 1.0); lGut.position.set(-2.8, GUTTER_H+0.6, WIDTH+2.9); scene.add(lGut);
+
+// Hauteur faitage 3 m
+addDimLine(new THREE.Vector3(-4.6,0,WIDTH+2), new THREE.Vector3(-4.6,RIDGE_H,WIDTH+2), dimColor);
+const lRidge = makeLabel('3 m (faîtage)', 1.0); lRidge.position.set(-4.6, RIDGE_H+0.6, WIDTH+2.9); scene.add(lRidge);
+
+// Largeur travee 10 m
+addDimLine(new THREE.Vector3(LENGTH+2,0,0), new THREE.Vector3(LENGTH+2,0,SPAN), dimColor);
+const lTrav = makeLabel('10 m / travée (x2)', 1.0); lTrav.position.set(LENGTH+2, 0.9, SPAN/2); scene.add(lTrav);
+
+// Entraxe arceaux 2 m
+addDimLine(new THREE.Vector3(0,GUTTER_H+1.0,-1), new THREE.Vector3(ARCH_SPACING,GUTTER_H+1.0,-1), dimColor);
+const lArch = makeLabel('2 m entraxe', 0.85); lArch.position.set(ARCH_SPACING/2, GUTTER_H+1.8, -1); scene.add(lArch);
+
+
+
+// Portes
+doorRanges.forEach((_, idx)=>{
+  const zc = doorCenters[idx];
+  const lDoor = makeLabel('Porte 4 x 2 m', 0.8); lDoor.position.set(-1.8, DOOR_HEIGHT+0.5, zc); scene.add(lDoor);
+});
+
+// ---------- Resize ----------
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Render loop ----------
+function animate(){
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
